@@ -794,6 +794,15 @@ int UYVYToARGB(const uint8_t* src_uyvy,
                int width,
                int height);
 
+// Convert YUY2 to ABGR.
+LIBYUV_API
+int YUY2ToABGR(const uint8_t* src_yuy2,
+               int src_stride_yuy2,
+               uint8_t* dst_ABGR,
+               int dst_stride_ABGR,
+               int width,
+               int height);
+
 // Convert I010 to AR30.
 LIBYUV_API
 int I010ToAR30(const uint16_t* src_y,
@@ -1109,6 +1118,18 @@ int MJPGToARGB(const uint8_t* sample,
                size_t sample_size,
                uint8_t* dst_argb,
                int dst_stride_argb,
+               int src_width,
+               int src_height,
+               int dst_width,
+               int dst_height);
+
+// src_width/height provided by capture
+// dst_width/height for clipping determine final size.
+LIBYUV_API
+int MJPGToABGR(const uint8_t* sample,
+               size_t sample_size,
+               uint8_t* dst_abgr,
+               int dst_stride_abgr,
                int src_width,
                int src_height,
                int dst_width,

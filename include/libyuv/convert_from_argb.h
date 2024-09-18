@@ -99,6 +99,15 @@ int ARGBToRAW(const uint8_t* src_argb,
               int width,
               int height);
 
+// Convert ABGR To RGB565.
+LIBYUV_API
+int ABGRToRGB565(const uint8_t* src_abgr,
+                 int src_stride_argb,
+                 uint8_t* dst_rgb565,
+                 int dst_stride_rgb565,
+                 int width,
+                 int height);
+
 // Convert ARGB To RGB565.
 LIBYUV_API
 int ARGBToRGB565(const uint8_t* src_argb,
@@ -348,6 +357,15 @@ int ABGRToNV21(const uint8_t* src_abgr,
 LIBYUV_API
 int ARGBToYUY2(const uint8_t* src_argb,
                int src_stride_argb,
+               uint8_t* dst_yuy2,
+               int dst_stride_yuy2,
+               int width,
+               int height);
+
+// Convert ABGR To YUY2.
+LIBYUV_API
+int ABGRToYUY2(const uint8_t* src_abgr,
+               int src_stride_abgr,
                uint8_t* dst_yuy2,
                int dst_stride_yuy2,
                int width,

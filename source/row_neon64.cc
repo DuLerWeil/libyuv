@@ -118,6 +118,33 @@ static const uvec8 kNV21Table = {1, 1, 3, 3, 5, 5, 7, 7,
   "v0", "v1", "v3", "v4", "v5", "v6", "v7", "v16", "v17", "v18", "v24", "v25", \
       "v26", "v27", "v28", "v29", "v30", "v31"
 
+// v16.8h: R
+// v17.8h: G
+// v18.8h: B
+
+// Convert from YUV to 2.14 fixed point BGR
+#define YUVTOBGR                                          \
+  "umull2     v3.4s, v0.8h, v24.8h           \n"          \
+  "umull      v6.8h, v1.8b, v30.8b           \n"          \
+  "umull      v0.4s, v0.4h, v24.4h           \n"          \
+  "umlal2     v6.8h, v1.16b, v31.16b         \n" /* DG */ \
+  "uqshrn     v0.4h, v0.4s, #16              \n"          \
+  "uqshrn2    v0.8h, v3.4s, #16              \n" /* Y */  \
+  "umull      v4.8h, v1.8b, v28.8b           \n" /* DB */ \
+  "umull2     v5.8h, v1.16b, v29.16b         \n" /* DR */ \
+  "add        v17.8h, v0.8h, v26.8h          \n" /* G */  \
+  "add        v18.8h, v0.8h, v4.8h           \n" /* B */  \
+  "add        v16.8h, v0.8h, v5.8h           \n" /* R */  \
+  "uqsub      v17.8h, v17.8h, v6.8h          \n" /* G */  \
+  "uqsub      v18.8h, v18.8h, v25.8h         \n" /* B */  \
+  "uqsub      v16.8h, v16.8h, v27.8h         \n" /* R */
+
+// Convert from 2.14 fixed point RGB To 8 bit RGB
+#define BGRTOBGR8                                \
+  "uqshrn     v17.8b, v17.8h, #6             \n" \
+  "uqshrn     v18.8b, v18.8h, #6             \n" \
+  "uqshrn     v16.8b, v16.8h, #6             \n"
+
 void I444ToARGBRow_NEON(const uint8_t* src_y,
                         const uint8_t* src_u,
                         const uint8_t* src_v,
@@ -271,6 +298,13 @@ void I422ToRGB24Row_NEON(const uint8_t* src_y,
   "shll       v16.8h, v16.8b, #8             \n" /* B                    */ \
   "sri        v18.8h, v17.8h, #5             \n" /* RG                   */ \
   "sri        v18.8h, v16.8h, #11            \n" /* RGB                  */
+
+#define ABGRTORGB565                                                        \
+  "shll       v18.8h, v18.8b, #8             \n" /* B                    */ \
+  "shll       v17.8h, v17.8b, #8             \n" /* G                    */ \
+  "shll       v16.8h, v16.8b, #8             \n" /* R                    */ \
+  "sri        v16.8h, v17.8h, #5             \n" /* RG                   */ \
+  "sri        v16.8h, v18.8h, #11            \n" /* RGB                  */
 
 void I422ToRGB565Row_NEON(const uint8_t* src_y,
                           const uint8_t* src_u,
@@ -580,6 +614,27 @@ void UYVYToARGBRow_NEON(const uint8_t* src_uyvy,
         [kRGBCoeffBias] "r"(&yuvconstants->kRGBCoeffBias),  // %[kRGBCoeffBias]
         [kNV12Table] "r"(&kNV12Table)
       : "cc", "memory", YUVTORGB_REGS, "v2", "v19");
+}
+
+void YUY2ToABGRRow_NEON(const uint8_t* src_yuy2,
+                        uint8_t* dst_abgr,
+                        const struct YuvConstants* yuvconstants,
+                        int width) {
+    asm volatile(
+    YUVTORGB_SETUP
+    "movi        v19.8b, #255                  \n"
+    "ldr         q2, [%[kNV12Table]]           \n"
+    "1:                                        \n" READYUY2 YUVTOBGR BGRTOBGR8
+    "subs        %w[width], %w[width], #8      \n"
+    "st4         {v16.8b,v17.8b,v18.8b,v19.8b}, [%[dst_abgr]], #32 \n"
+    "b.gt        1b                            \n"
+    : [src_yuy2] "+r"(src_yuy2),                          // %[src_yuy2]
+    [dst_abgr] "+r"(dst_abgr),                          // %[dst_abgr]
+    [width] "+r"(width)                                 // %[width]
+    : [kUVCoeff] "r"(&yuvconstants->kUVCoeff),            // %[kUVCoeff]
+    [kRGBCoeffBias] "r"(&yuvconstants->kRGBCoeffBias),  // %[kRGBCoeffBias]
+    [kNV12Table] "r"(&kNV12Table)
+    : "cc", "memory", YUVTORGB_REGS, "v2", "v19");
 }
 
 // Reads 16 pairs of UV and write even values to dst_u and odd to dst_v.
@@ -1853,6 +1908,24 @@ void I422ToUYVYRow_NEON(const uint8_t* src_y,
         "+r"(width)      // %4
       :
       : "cc", "memory", "v0", "v1", "v2", "v3");
+}
+
+void ABGRToRGB565Row_NEON(const uint8_t* src_abgr,
+                          uint8_t* dst_rgb565,
+                          int width) {
+    asm volatile(
+    "1:                                        \n"
+    "ld4         {v16.8b,v17.8b,v18.8b,v19.8b}, [%0], #32 \n"  // load 8
+    // pixels
+    "subs        %w2, %w2, #8                  \n"  // 8 processed per loop.
+    "prfm        pldl1keep, [%0, 448]          \n" ABGRTORGB565
+    "st1         {v16.16b}, [%1], #16          \n"  // store 8 pixels RGB565.
+    "b.gt        1b                            \n"
+    : "+r"(src_abgr),    // %0
+    "+r"(dst_rgb565),  // %1
+    "+r"(width)        // %2
+    :
+    : "cc", "memory", "v16", "v17", "v18", "v19");
 }
 
 void ARGBToRGB565Row_NEON(const uint8_t* src_argb,

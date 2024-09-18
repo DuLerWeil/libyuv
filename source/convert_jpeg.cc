@@ -594,6 +594,139 @@ int MJPGToARGB(const uint8_t* src_mjpg,
   return ret ? 0 : 1;
 }
 
+struct ABGRBuffers {
+    uint8_t* abgr;
+    int abgr_stride;
+    int w;
+    int h;
+};
+
+static void JpegI420ToABGR(void* opaque,
+                           const uint8_t* const* data,
+                           const int* strides,
+                           int rows) {
+  ABGRBuffers* dest = (ABGRBuffers*)(opaque);
+  I420ToABGR(data[0], strides[0], data[1], strides[1], data[2], strides[2],
+             dest->abgr, dest->abgr_stride, dest->w, rows);
+  dest->abgr += rows * dest->abgr_stride;
+  dest->h -= rows;
+}
+
+static void JpegI422ToABGR(void* opaque,
+                           const uint8_t* const* data,
+                           const int* strides,
+                           int rows) {
+  ABGRBuffers* dest = (ABGRBuffers*)(opaque);
+  I422ToABGR(data[0], strides[0], data[1], strides[1], data[2], strides[2],
+             dest->abgr, dest->abgr_stride, dest->w, rows);
+  dest->abgr += rows * dest->abgr_stride;
+  dest->h -= rows;
+}
+
+static void JpegI444ToABGR(void* opaque,
+                           const uint8_t* const* data,
+                           const int* strides,
+                           int rows) {
+  ABGRBuffers* dest = (ABGRBuffers*)(opaque);
+  I444ToABGR(data[0], strides[0], data[1], strides[1], data[2], strides[2],
+             dest->abgr, dest->abgr_stride, dest->w, rows);
+  dest->abgr += rows * dest->abgr_stride;
+  dest->h -= rows;
+}
+
+static void JpegI400ToABGR(void* opaque,
+                           const uint8_t* const* data,
+                           const int* strides,
+                           int rows) {
+  ABGRBuffers* dest = (ABGRBuffers*)(opaque);
+  //in gray image: R = G = B
+  I400ToARGB(data[0], strides[0], dest->abgr, dest->abgr_stride, dest->w, rows);
+  dest->abgr += rows * dest->abgr_stride;
+  dest->h -= rows;
+}
+
+// MJPG (Motion JPeg) to ABGR
+// TODO(fbarchard): review src_width and src_height requirement. dst_width and
+// dst_height may be enough.
+LIBYUV_API
+int MJPGToABGR(const uint8_t* src_mjpg,
+               size_t src_size_mjpg,
+               uint8_t* dst_abgr,
+               int dst_stride_abgr,
+               int src_width,
+               int src_height,
+               int dst_width,
+               int dst_height) {
+  if (src_size_mjpg == kUnknownDataSize) {
+    // ERROR: MJPEG frame size unknown
+    return -1;
+  }
+
+  // TODO(fbarchard): Port MJpeg to C.
+  MJpegDecoder mjpeg_decoder;
+  LIBYUV_BOOL ret = mjpeg_decoder.LoadFrame(src_mjpg, src_size_mjpg);
+  if (ret && (mjpeg_decoder.GetWidth() != src_width ||
+              mjpeg_decoder.GetHeight() != src_height)) {
+    // ERROR: MJPEG frame has unexpected dimensions
+    mjpeg_decoder.UnloadFrame();
+    return 1;  // runtime failure
+  }
+  if (ret) {
+    ABGRBuffers bufs = {dst_abgr, dst_stride_abgr, dst_width, dst_height};
+    // YUV420
+    if (mjpeg_decoder.GetColorSpace() == MJpegDecoder::kColorSpaceYCbCr &&
+        mjpeg_decoder.GetNumComponents() == 3 &&
+        mjpeg_decoder.GetVertSampFactor(0) == 2 &&
+        mjpeg_decoder.GetHorizSampFactor(0) == 2 &&
+        mjpeg_decoder.GetVertSampFactor(1) == 1 &&
+        mjpeg_decoder.GetHorizSampFactor(1) == 1 &&
+        mjpeg_decoder.GetVertSampFactor(2) == 1 &&
+        mjpeg_decoder.GetHorizSampFactor(2) == 1) {
+      ret = mjpeg_decoder.DecodeToCallback(&JpegI420ToABGR, &bufs, dst_width,
+                                           dst_height);
+      // YUV422
+    } else if (mjpeg_decoder.GetColorSpace() ==
+               MJpegDecoder::kColorSpaceYCbCr &&
+               mjpeg_decoder.GetNumComponents() == 3 &&
+               mjpeg_decoder.GetVertSampFactor(0) == 1 &&
+               mjpeg_decoder.GetHorizSampFactor(0) == 2 &&
+               mjpeg_decoder.GetVertSampFactor(1) == 1 &&
+               mjpeg_decoder.GetHorizSampFactor(1) == 1 &&
+               mjpeg_decoder.GetVertSampFactor(2) == 1 &&
+               mjpeg_decoder.GetHorizSampFactor(2) == 1) {
+      ret = mjpeg_decoder.DecodeToCallback(&JpegI422ToABGR, &bufs, dst_width,
+                                           dst_height);
+      // YUV444
+    } else if (mjpeg_decoder.GetColorSpace() ==
+               MJpegDecoder::kColorSpaceYCbCr &&
+               mjpeg_decoder.GetNumComponents() == 3 &&
+               mjpeg_decoder.GetVertSampFactor(0) == 1 &&
+               mjpeg_decoder.GetHorizSampFactor(0) == 1 &&
+               mjpeg_decoder.GetVertSampFactor(1) == 1 &&
+               mjpeg_decoder.GetHorizSampFactor(1) == 1 &&
+               mjpeg_decoder.GetVertSampFactor(2) == 1 &&
+               mjpeg_decoder.GetHorizSampFactor(2) == 1) {
+      ret = mjpeg_decoder.DecodeToCallback(&JpegI444ToABGR, &bufs, dst_width,
+                                           dst_height);
+      // YUV400
+    } else if (mjpeg_decoder.GetColorSpace() ==
+               MJpegDecoder::kColorSpaceGrayscale &&
+               mjpeg_decoder.GetNumComponents() == 1 &&
+               mjpeg_decoder.GetVertSampFactor(0) == 1 &&
+               mjpeg_decoder.GetHorizSampFactor(0) == 1) {
+      ret = mjpeg_decoder.DecodeToCallback(&JpegI400ToABGR, &bufs, dst_width,
+                                           dst_height);
+    } else {
+      // TODO(fbarchard): Implement conversion for any other
+      // colorspace/subsample factors that occur in practice. ERROR: Unable to
+      // convert MJPEG frame because format is not supported
+      mjpeg_decoder.UnloadFrame();
+      return 1;
+    }
+  }
+  return ret ? 0 : 1;
+}
+
 #endif  // HAVE_JPEG
 
 #ifdef __cplusplus
