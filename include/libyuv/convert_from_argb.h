@@ -151,6 +151,16 @@ int ARGBToRGB565(const uint8_t* src_argb,
                  int width,
                  int height);
 
+// Convert ABGR (rgba in memory) To RGB565.  UVCAndroid fork addition: the
+// upstream ARGBToRGB565 assumes bgra in memory and would swap red and blue.
+LIBYUV_API
+int ABGRToRGB565(const uint8_t* src_abgr,
+                 int src_stride_abgr,
+                 uint8_t* dst_rgb565,
+                 int dst_stride_rgb565,
+                 int width,
+                 int height);
+
 // Convert ARGB To RGB565 with 4x4 dither matrix (16 bytes). Deprecated.
 // Values in dither matrix from 0 to 7 recommended.
 // The order of the dither matrix is first byte is upper left.
@@ -588,6 +598,18 @@ int ARGBToYUY2(const uint8_t* src_argb,
                int dst_stride_yuy2,
                int width,
                int height);
+
+// Convert ARGB To YUY2 with a caller supplied color matrix.  UVCAndroid fork:
+// exported upstream but not declared in the public header; used with
+// kAbgrI601Constants for ABGR (rgba in memory) input.
+LIBYUV_API
+int ARGBToYUY2Matrix(const uint8_t* src_argb,
+                     int src_stride_argb,
+                     uint8_t* dst_yuy2,
+                     int dst_stride_yuy2,
+                     const struct ArgbConstants* constants,
+                     int width,
+                     int height);
 
 // Convert ARGB To UYVY.
 LIBYUV_API

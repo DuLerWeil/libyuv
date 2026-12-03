@@ -1,7 +1,9 @@
 # This is the Android makefile for libyuv for NDK.
-
-# Ignore this file during non-NDK builds.
-ifdef NDK_ROOT
+#
+# UVCAndroid fork: source list mirrors upstream Android.bp (which is the
+# up-to-date one; upstream Android.mk has fallen behind and misses SVE/SME).
+# The static/shared module split, the jpeg-turbo dependency and the 16KB page
+# size alignment are UVCAndroid specific.
 LOCAL_PATH:= $(call my-dir)
 
 include $(CLEAR_VARS)
@@ -35,6 +37,8 @@ LOCAL_SRC_FILES := \
     source/rotate_neon.cc       \
     source/rotate_neon64.cc     \
     source/rotate_rvv.cc        \
+    source/rotate_sme.cc        \
+    source/rotate_sve.cc        \
     source/rotate_win.cc        \
     source/row_any.cc           \
     source/row_common.cc        \
@@ -44,6 +48,8 @@ LOCAL_SRC_FILES := \
     source/row_neon.cc          \
     source/row_neon64.cc        \
     source/row_rvv.cc           \
+    source/row_sme.cc           \
+    source/row_sve.cc           \
     source/row_win.cc           \
     source/scale.cc             \
     source/scale_any.cc         \
@@ -56,18 +62,23 @@ LOCAL_SRC_FILES := \
     source/scale_neon64.cc      \
     source/scale_rgb.cc         \
     source/scale_rvv.cc         \
+    source/scale_sme.cc         \
     source/scale_uv.cc          \
     source/scale_win.cc         \
     source/video_common.cc
 
 common_CFLAGS := -Wall -fexceptions
+# NDK clang defines CLANG_HAS_SME on Android arm64 but cannot compile SME code
+# (__arm_new("za") / za register), so fall back to the NEON/SVE2 paths.
+common_CFLAGS += -DLIBYUV_DISABLE_SME
 ifneq ($(LIBYUV_DISABLE_JPEG), "yes")
 LOCAL_SRC_FILES += \
     source/convert_jpeg.cc      \
     source/mjpeg_decoder.cc     \
     source/mjpeg_validate.cc
 common_CFLAGS += -DHAVE_JPEG
-LOCAL_SHARED_LIBRARIES := libjpeg
+# LOCAL_SHARED_LIBRARIES := libjpeg
+LOCAL_SHARED_LIBRARIES := jpeg-turbo212
 endif
 
 LOCAL_CFLAGS += $(common_CFLAGS)
@@ -85,37 +96,9 @@ include $(CLEAR_VARS)
 LOCAL_WHOLE_STATIC_LIBRARIES := libyuv_static
 LOCAL_MODULE := libyuv
 ifneq ($(LIBYUV_DISABLE_JPEG), "yes")
-LOCAL_SHARED_LIBRARIES := libjpeg
+# LOCAL_SHARED_LIBRARIES := libjpeg
+LOCAL_SHARED_LIBRARIES := jpeg-turbo212
 endif
-
+LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384
+LOCAL_LDFLAGS += -Wl,-z,common-page-size=16384
 include $(BUILD_SHARED_LIBRARY)
-
-include $(CLEAR_VARS)
-LOCAL_STATIC_LIBRARIES := libyuv_static
-LOCAL_SHARED_LIBRARIES := libjpeg
-LOCAL_MODULE_TAGS := tests
-LOCAL_CPP_EXTENSION := .cc
-LOCAL_C_INCLUDES += $(LOCAL_PATH)/include
-LOCAL_SRC_FILES := \
-    unit_test/basictypes_test.cc    \
-    unit_test/color_test.cc         \
-    unit_test/compare_test.cc       \
-    unit_test/convert_argb_test.cc  \
-    unit_test/convert_test.cc       \
-    unit_test/cpu_test.cc           \
-    unit_test/cpu_thread_test.cc    \
-    unit_test/math_test.cc          \
-    unit_test/planar_test.cc        \
-    unit_test/rotate_argb_test.cc   \
-    unit_test/rotate_test.cc        \
-    unit_test/scale_argb_test.cc    \
-    unit_test/scale_plane_test.cc   \
-    unit_test/scale_rgb_test.cc     \
-    unit_test/scale_test.cc         \
-    unit_test/scale_uv_test.cc      \
-    unit_test/unit_test.cc          \
-    unit_test/video_common_test.cc
-
-LOCAL_MODULE := libyuv_unittest
-include $(BUILD_NATIVE_TEST)
-endif  # NDK_ROOT

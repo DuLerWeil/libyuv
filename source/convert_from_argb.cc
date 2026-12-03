@@ -4309,6 +4309,54 @@ static const uint8_t kDither565_4x4[16] = {
     0, 4, 1, 5, 6, 2, 7, 3, 1, 5, 0, 4, 7, 3, 6, 2,
 };
 
+// Convert ABGR (rgba in memory) to RGB565.
+// UVCAndroid fork addition: only the C row is provided, RGB565 output is used
+// for occasional frame callbacks where the extra SIMD paths are not needed.
+static void ABGRToRGB565Row_C(const uint8_t* src_abgr,
+                              uint8_t* dst_rgb,
+                              int width) {
+  for (int x = 0; x < width; ++x) {
+    uint8_t b = src_abgr[2] >> 3;
+    uint8_t g = src_abgr[1] >> 2;
+    uint8_t r = src_abgr[0] >> 3;
+    dst_rgb[0] = (uint8_t)(b | (g << 5));
+    dst_rgb[1] = (uint8_t)((g >> 3) | (r << 3));
+    src_abgr += 4;
+    dst_rgb += 2;
+  }
+}
+
+LIBYUV_API
+int ABGRToRGB565(const uint8_t* src_abgr,
+                 int src_stride_abgr,
+                 uint8_t* dst_rgb565,
+                 int dst_stride_rgb565,
+                 int width,
+                 int height) {
+  if (!src_abgr || !dst_rgb565 || width <= 0 || height == 0 ||
+      height == INT_MIN) {
+    return -1;
+  }
+  if (height < 0) {
+    height = -height;
+    src_abgr = src_abgr + (ptrdiff_t)(height - 1) * src_stride_abgr;
+    src_stride_abgr = -src_stride_abgr;
+  }
+  // Coalesce rows.
+  if (src_stride_abgr == width * 4 && dst_stride_rgb565 == width * 2 &&
+      (ptrdiff_t)width * height <= INT_MAX) {
+    width *= height;
+    height = 1;
+    src_stride_abgr = dst_stride_rgb565 = 0;
+  }
+  for (int y = 0; y < height; ++y) {
+    ABGRToRGB565Row_C(src_abgr, dst_rgb565, width);
+    src_abgr += src_stride_abgr;
+    dst_rgb565 += dst_stride_rgb565;
+  }
+  return 0;
+}
+
 // Convert ARGB To RGB565 with 4x4 dither matrix (16 bytes).
 LIBYUV_API
 int ARGBToRGB565Dither(const uint8_t* src_argb,
