@@ -4309,23 +4309,8 @@ static const uint8_t kDither565_4x4[16] = {
     0, 4, 1, 5, 6, 2, 7, 3, 1, 5, 0, 4, 7, 3, 6, 2,
 };
 
-// Convert ABGR (rgba in memory) to RGB565.
-// UVCAndroid fork addition: only the C row is provided, RGB565 output is used
-// for occasional frame callbacks where the extra SIMD paths are not needed.
-static void ABGRToRGB565Row_C(const uint8_t* src_abgr,
-                              uint8_t* dst_rgb,
-                              int width) {
-  for (int x = 0; x < width; ++x) {
-    uint8_t b = src_abgr[2] >> 3;
-    uint8_t g = src_abgr[1] >> 2;
-    uint8_t r = src_abgr[0] >> 3;
-    dst_rgb[0] = (uint8_t)(b | (g << 5));
-    dst_rgb[1] = (uint8_t)((g >> 3) | (r << 3));
-    src_abgr += 4;
-    dst_rgb += 2;
-  }
-}
-
+// Convert ABGR To RGB565.
+// TODO(fbarchard): Consider using dither function low level with zeros.
 LIBYUV_API
 int ABGRToRGB565(const uint8_t* src_abgr,
                  int src_stride_abgr,
@@ -4333,6 +4318,8 @@ int ABGRToRGB565(const uint8_t* src_abgr,
                  int dst_stride_rgb565,
                  int width,
                  int height) {
+  void (*ABGRToRGB565Row)(const uint8_t* src_abgr, uint8_t* dst_rgb,
+                          int width) = ABGRToRGB565Row_C;
   if (!src_abgr || !dst_rgb565 || width <= 0 || height == 0 ||
       height == INT_MIN) {
     return -1;
@@ -4349,8 +4336,17 @@ int ABGRToRGB565(const uint8_t* src_abgr,
     height = 1;
     src_stride_abgr = dst_stride_rgb565 = 0;
   }
+#if defined(HAS_ABGRTORGB565ROW_NEON)
+  if (TestCpuFlag(kCpuHasNEON)) {
+    ABGRToRGB565Row = ABGRToRGB565Row_Any_NEON;
+    if (IS_ALIGNED(width, 8)) {
+      ABGRToRGB565Row = ABGRToRGB565Row_NEON;
+    }
+  }
+#endif
+
   for (int y = 0; y < height; ++y) {
-    ABGRToRGB565Row_C(src_abgr, dst_rgb565, width);
+    ABGRToRGB565Row(src_abgr, dst_rgb565, width);
     src_abgr += src_stride_abgr;
     dst_rgb565 += dst_stride_rgb565;
   }

@@ -798,6 +798,13 @@ void I422ToRGB24Row_NEON(const uint8_t* src_y,
   "sri        v18.8h, v17.8h, #5     \n" /* rrrrrgggggg00000     */ \
   "sri        v18.8h, v16.8h, #11    \n" /* rrrrrggggggbbbbb     */
 
+#define ABGRTORGB565                                                        \
+  "shll       v18.8h, v18.8b, #8             \n" /* B                    */ \
+  "shll       v17.8h, v17.8b, #8             \n" /* G                    */ \
+  "shll       v16.8h, v16.8b, #8             \n" /* R                    */ \
+  "sri        v16.8h, v17.8h, #5             \n" /* RG                   */ \
+  "sri        v16.8h, v18.8h, #11            \n" /* RGB                  */
+
 void I422ToRGB565Row_NEON(const uint8_t* src_y,
                           const uint8_t* src_u,
                           const uint8_t* src_v,
@@ -2558,6 +2565,24 @@ void I422ToUYVYRow_NEON(const uint8_t* src_y,
         "+r"(width)      // %4
       :
       : "cc", "memory", "v0", "v1", "v2", "v3");
+}
+
+void ABGRToRGB565Row_NEON(const uint8_t* src_abgr,
+                          uint8_t* dst_rgb565,
+                          int width) {
+  asm volatile(
+      "1:          \n"
+      "ld4         {v16.8b,v17.8b,v18.8b,v19.8b}, [%0], #32 \n"  // load 8
+                                                                 // pixels
+      "subs        %w2, %w2, #8                  \n"  // 8 processed per loop.
+      "prfm        pldl1keep, [%0, 448]          \n" ABGRTORGB565
+      "st1         {v16.16b}, [%1], #16          \n"  // store 8 pixels RGB565.
+      "b.gt        1b                            \n"
+      : "+r"(src_abgr),    // %0
+        "+r"(dst_rgb565),  // %1
+        "+r"(width)        // %2
+      :
+      : "cc", "memory", "v16", "v17", "v18", "v19");
 }
 
 void ARGBToRGB565Row_NEON(const uint8_t* src_argb,
