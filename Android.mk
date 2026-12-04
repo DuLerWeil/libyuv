@@ -78,7 +78,7 @@ LOCAL_SRC_FILES += \
     source/mjpeg_validate.cc
 common_CFLAGS += -DHAVE_JPEG
 # LOCAL_SHARED_LIBRARIES := libjpeg
-LOCAL_SHARED_LIBRARIES := jpeg-turbo212
+LOCAL_SHARED_LIBRARIES := jpeg-turbo
 endif
 
 LOCAL_CFLAGS += $(common_CFLAGS)
@@ -94,10 +94,11 @@ include $(BUILD_STATIC_LIBRARY)
 include $(CLEAR_VARS)
 
 LOCAL_WHOLE_STATIC_LIBRARIES := libyuv_static
-LOCAL_MODULE := libyuv
+# 模块名需与产物名 libyuv.so 去掉 lib 前缀后一致（AGP 传 yuv 目标）
+LOCAL_MODULE := yuv
 ifneq ($(LIBYUV_DISABLE_JPEG), "yes")
 # LOCAL_SHARED_LIBRARIES := libjpeg
-LOCAL_SHARED_LIBRARIES := jpeg-turbo212
+LOCAL_SHARED_LIBRARIES := jpeg-turbo
 endif
 LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384
 LOCAL_LDFLAGS += -Wl,-z,common-page-size=16384
